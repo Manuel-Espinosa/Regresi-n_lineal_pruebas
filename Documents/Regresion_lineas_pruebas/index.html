@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Regresión lineal vectorizada — WebGPU</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main>
+    <h1>Regresión lineal vectorizada con WebGPU</h1>
+    <p>Comparación experimental con TensorFlow. Carga los CSV normalizados exportados desde Colab.</p>
+    <section class="panel">
+      <label>Dataset
+        <select id="dataset">
+          <option value="california">California Housing</option>
+          <option value="appliances">Appliances Energy Prediction</option>
+        </select>
+      </label>
+      <label>Archivo de entrenamiento <input id="trainFile" type="file" accept=".csv"></label>
+      <label>Archivo de prueba <input id="testFile" type="file" accept=".csv"></label>
+      <label>Épocas <input id="epochs" type="number" min="1" max="5000" value="300"></label>
+      <label>Learning rate <input id="lr" type="number" min="0.000001" step="any" value="0.03"></label>
+      <label>Repeticiones medidas <input id="reps" type="number" min="1" max="20" value="5"></label>
+      <button id="run" disabled>Ejecutar WebGPU</button>
+    </section>
+    <p id="status">Carga los dos CSV para habilitar la ejecución.</p>
+    <section class="panel">
+      <h2>Resultados</h2>
+      <pre id="results">Aún no hay resultados.</pre>
+      <button id="download" disabled>Descargar resultados JSON</button>
+    </section>
+    <p class="note">Requiere navegador y GPU compatibles con WebGPU. Abre mediante localhost o HTTPS; no funciona de forma fiable abriendo el HTML como archivo local.</p>
+  </main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
