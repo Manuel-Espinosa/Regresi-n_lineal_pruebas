@@ -1,4 +1,4 @@
-struct Params { n:u32, f:u32, chunks:u32, wg:u32 };
+struct Params { n:u32, f:u32, chunks:u32, wg:u32, lr:f32 };
 @group(0) @binding(0) var<storage,read> X:array<f32>;
 @group(0) @binding(1) var<storage,read> Y:array<f32>;
 @group(0) @binding(2) var<storage,read> W:array<f32>;

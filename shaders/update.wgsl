@@ -1,4 +1,4 @@
-struct Params { n:u32, f:u32, chunks:u32, wg:u32 };
+struct Params { n:u32, f:u32, chunks:u32, wg:u32, lr:f32 };
 @group(0) @binding(0) var<storage,read_write> W:array<f32>;
 @group(0) @binding(1) var<storage,read_write> B:array<f32>;
 @group(0) @binding(2) var<storage,read> Partial:array<f32>;
@@ -12,5 +12,5 @@ fn main(@builtin(global_invocation_id) id:vec3<u32>) {
     sum+=Partial[k*P.chunks+c];
   }
   let grad=2.0*sum/f32(P.n);
-  if(k<P.f){W[k]-=0.03*grad;} else {B[0]-=0.03*grad;}
+  if(k<P.f){W[k]-=P.lr*grad;} else {B[0]-=P.lr*grad;}
 }

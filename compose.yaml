@@ -1,0 +1,18 @@
+services:
+  # Interfaz web: la GPU la usa el navegador, el contenedor solo sirve archivos.
+  web:
+    build: .
+    image: regresion-webgpu
+    entrypoint: ["python", "-m", "http.server", "8000", "--directory", "/app"]
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  # Entrenamiento sin navegador en GPU NVIDIA.
+  cli:
+    build: .
+    image: regresion-webgpu
+    profiles: [cli]
+    user: "${UID:-1000}:${GID:-1000}"
+    gpus: all
+    volumes:
+      - ./resultados:/app/resultados

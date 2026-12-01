@@ -1,5 +1,11 @@
 const WG_SIZE = 256;
 
+async function loadShader(name) {
+  const response = await fetch(new URL(`../../shaders/${name}`, import.meta.url));
+  if (!response.ok) throw new Error(`No se pudo cargar el shader ${name} (HTTP ${response.status}).`);
+  return response.text();
+}
+
 export async function createTrainer(adapter, device, trainRows, epochs, learningRate) {
   const n = trainRows.length;
   const f = trainRows[0].length - 1; // última columna = y
@@ -17,15 +23,16 @@ export async function createTrainer(adapter, device, trainRows, epochs, learning
   const wBuf = device.createBuffer({size:f*4,usage});
   const bBuf = device.createBuffer({size:4,usage});
   const partialBuf = device.createBuffer({size:partialCount*4,usage:GPUBufferUsage.STORAGE});
-  const paramBuf = device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  const paramBuf = device.createBuffer({size:32,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(xBuf,0,x);
   device.queue.writeBuffer(yBuf,0,y);
   device.queue.writeBuffer(wBuf,0,new Float32Array(f));
   device.queue.writeBuffer(bBuf,0,new Float32Array([0]));
   device.queue.writeBuffer(paramBuf,0,new Uint32Array([n,f,chunks,WG_SIZE]));
+  device.queue.writeBuffer(paramBuf,16,new Float32Array([learningRate]));
 
-  const partialCode = await (await fetch("../shaders/gradient_partial.wgsl")).text();
-  const updateCode = await (await fetch("../shaders/update.wgsl")).text();
+  const partialCode = await loadShader("gradient_partial.wgsl");
+  const updateCode = await loadShader("update.wgsl");
   const partialModule = device.createShaderModule({code:partialCode});
   const updateModule = device.createShaderModule({code:updateCode});
   const partialLayout = device.createBindGroupLayout({entries:[
@@ -83,6 +90,7 @@ export async function createTrainer(adapter, device, trainRows, epochs, learning
   const weights=Array.from(new Float32Array(readW.getMappedRange().slice(0)));
   const bias=new Float32Array(readB.getMappedRange().slice(0))[0];
   readW.unmap(); readB.unmap();
+  for (const buffer of [xBuf,yBuf,wBuf,bBuf,partialBuf,paramBuf,readW,readB]) buffer.destroy();
   return {elapsedMs:elapsed,weights,bias,n,features:f};
 }
 

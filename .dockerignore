@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!regresion
+!shaders
+!datasets
+!web
+**/__pycache__

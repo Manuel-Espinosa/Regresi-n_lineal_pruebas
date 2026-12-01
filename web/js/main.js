@@ -12,13 +12,14 @@ async function updateFiles() {
   try {
     trainRows=await readFile($("trainFile"));
     testRows=await readFile($("testFile"));
+    if(trainRows && testRows && trainRows[0].length!==testRows[0].length)
+      throw new Error("Entrenamiento y prueba deben tener igual número de columnas.");
     $("run").disabled=!(trainRows && testRows);
     $("status").textContent=trainRows && testRows
       ? `Datos cargados: ${trainRows.length} filas de entrenamiento y ${testRows.length} de prueba.`
       : "Selecciona ambos archivos CSV.";
-    if(trainRows && testRows && trainRows[0].length!==testRows[0].length)
-      throw new Error("Entrenamiento y prueba deben tener igual número de columnas.");
   } catch(e) {
+    trainRows=testRows=null;
     $("status").textContent=e.message;
     $("run").disabled=true;
   }
@@ -27,14 +28,19 @@ $("trainFile").addEventListener("change",updateFiles);
 $("testFile").addEventListener("change",updateFiles);
 
 $("run").addEventListener("click",async()=>{
+  let device=null;
   try {
     $("run").disabled=true;
     if(!navigator.gpu) throw new Error("Este navegador no expone WebGPU. Prueba un navegador compatible y revisa su configuración.");
     $("status").textContent="Solicitando adaptador WebGPU…";
     const adapter=await navigator.gpu.requestAdapter();
     if(!adapter) throw new Error("No se encontró un adaptador WebGPU predeterminado. No uses un adaptador fallback CPU para reportar GPU.");
-    const info=adapter.info || {};
-    const device=await adapter.requestDevice();
+    // GPUAdapterInfo no se serializa solo con JSON.stringify: se copian sus campos.
+    const {vendor="",architecture="",device:gpuName="",description="",isFallbackAdapter}=adapter.info || {};
+    if(isFallbackAdapter || adapter.isFallbackAdapter)
+      throw new Error("El navegador solo ofrece un adaptador fallback (CPU). Activa la aceleración por GPU.");
+    const info={vendor,architecture,device:gpuName,description};
+    device=await adapter.requestDevice();
     const epochs=Number($("epochs").value);
     const lr=Number($("lr").value);
     const reps=Number($("reps").value);
@@ -69,10 +75,10 @@ $("run").addEventListener("click",async()=>{
     $("results").textContent=JSON.stringify(lastResult,null,2);
     $("download").disabled=false;
     $("status").textContent="Experimento finalizado. Revisa la información del adaptador y guarda el JSON.";
-    device.destroy();
   } catch(e) {
     $("status").textContent=`Error: ${e.message}`;
   } finally {
+    device?.destroy();
     $("run").disabled=!(trainRows && testRows);
   }
 });
