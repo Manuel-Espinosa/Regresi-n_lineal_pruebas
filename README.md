@@ -1,29 +1,45 @@
 # Regresión lineal vectorizada con WebGPU
 
-Regresión lineal de lote completo en la GPU con shaders WGSL (reducción paralela por
-bloques). Se puede ejecutar de dos formas, con los mismos shaders:
+Regresión lineal por descenso de gradiente de lote completo, implementada con compute
+shaders WGSL y comparada contra TensorFlow.js (WebGPU y WebGL) y PyTorch (CPU y CUDA).
 
-| Forma | Motor | Para qué |
-|---|---|---|
-| Python (`python -m regresion`) | wgpu-native | Sin navegador, por terminal |
-| Interfaz web (`web/`) | WebGPU del navegador | Con un navegador compatible |
+## Inicio rápido (interfaz web)
 
-No se usa WebGL: WebGL no tiene compute shaders.
+Necesitas Python 3, Chrome o Edge actualizado y una GPU. No hay que instalar paquetes.
 
-## Estructura
-
+```bash
+git clone https://github.com/PaolaRocha/Regresi-n_lineal_pruebas.git
+cd Regresi-n_lineal_pruebas
+python scripts/servidor.py        # Windows: py scripts\servidor.py   Linux/macOS: python3
 ```
-regresion/   paquete Python (CLI y entrenador)
-shaders/     shaders WGSL compartidos
-web/         interfaz web (HTML, CSS, JS)
-datasets/    CSV de entrenamiento y prueba
-scripts/     exportación de datos desde Colab
-```
+
+Abre <http://localhost:8000/web/>. Después:
+
+- **Datos reales:** elige `datasets/california_train.csv` y `datasets/california_test.csv`
+  (o los de `appliances`) y pulsa **Ejecutar con CSV**.
+- **Barrido sintético:** pulsa **Ejecutar barrido**.
+- Marca también TensorFlow.js para comparar (se descarga de internet la primera vez).
+- **Descargar resultados JSON** guarda tiempos, métricas y datos del equipo.
+
+### Si no detecta la GPU
+
+- No abras `index.html` con doble clic: usa `http://localhost:8000/web/`.
+- Activa la aceleración por hardware del navegador y revisa `chrome://gpu`.
+- Windows con dos GPU: Configuración > Sistema > Pantalla > Gráficos, y pon el navegador
+  en alto rendimiento.
+- Linux: WebGPU suele venir desactivado. Cierra Chrome y ábrelo así:
+
+  ```bash
+  google-chrome --enable-unsafe-webgpu --ignore-gpu-blocklist \
+    --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan --use-angle=vulkan
+  ```
+
+  Son banderas experimentales: úsalas solo para estas pruebas.
 
 ## Sin navegador
 
-Requisitos: Python 3.10 o superior, y una GPU con su driver Vulkan (Linux), DirectX 12
-(Windows) o Metal (macOS). Probado en Linux con Vulkan.
+Usa los mismos shaders con [wgpu-py](https://github.com/pygfx/wgpu-py). Necesita
+Python 3.11 o superior y el driver Vulkan, DirectX 12 o Metal.
 
 ```bash
 python3 -m venv .venv
@@ -31,87 +47,109 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 python -m regresion                # california
-python -m regresion appliances     # appliances
+python -m regresion appliances
 ```
 
-## Con navegador
-
-Requisitos: navegador con WebGPU (`navigator.gpu`), aceleración por GPU activada y la
-página servida desde `localhost` o HTTPS.
+### Correr los CSV
 
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1
-```
-
-Abre <http://localhost:8000/web/>, carga los dos CSV de `datasets/` y pulsa
-**Ejecutar WebGPU**.
-
-En Linux, WebGPU puede venir desactivado. En Chrome o Chromium se puede probar con
-`google-chrome --enable-unsafe-webgpu --enable-features=Vulkan` (no verificado en este
-proyecto). Si el navegador no detecta la GPU, usa la forma sin navegador.
-
-## Docker
-
-Requisitos: Docker con Compose. Para entrenar en GPU NVIDIA, además el driver y el
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-(`sudo nvidia-ctk runtime configure --runtime=docker` y reiniciar Docker).
-
-```bash
-# Interfaz web en http://localhost:8000/web/
-docker compose up --build web
-
-# Entrenamiento en GPU NVIDIA
-docker compose build cli
-docker compose run --rm cli california
-docker compose run --rm cli appliances --json resultados/appliances.json
-```
-
-Con GPU AMD o Intel en Linux (drivers Mesa; no verificado):
-
-```bash
-docker run --rm --device /dev/dri --group-add "$(getent group render | cut -d: -f3)" regresion-webgpu california
-```
-
-Si tu usuario no es el 1000, antepón `UID=$(id -u) GID=$(id -g)` usando `env`:
-`env UID=$(id -u) GID=$(id -g) docker compose run --rm cli california`.
-
-## Correr los CSV
-
-Los comandos sirven igual tras `docker compose run --rm cli` (quitando `python -m regresion`).
-
-```bash
-# Parámetros del entrenamiento
 python -m regresion california --epocas 500 --lr 0.01 --reps 10
-
-# Validar contra una referencia en CPU y guardar el JSON
 python -m regresion appliances --verificar --json resultados/appliances.json
-
-# CSV propios
 python -m regresion --train ruta/train.csv --test ruta/test.csv
-
-# Elegir GPU
 python -m regresion --listar-adaptadores
 python -m regresion california --adaptador nvidia
 ```
 
-En Docker, los CSV propios se montan como volumen:
+Formato: solo números separados por comas, **sin encabezado ni índice**; la última columna
+es `y`. Las columnas deben estar estandarizadas con la media y desviación del conjunto de
+entrenamiento. Los datos reales se regeneran pegando `scripts/colab_exportar_datos.py`
+en Google Colab.
+
+## Experimento completo
+
+1. **Navegador** (WGSL y TensorFlow.js): en la interfaz marca las tres implementaciones,
+   ejecuta el barrido y los dos datasets, y guarda cada JSON en `resultados/`.
+2. **PyTorch**, en la misma máquina y con las mismas épocas y learning rate:
+
+   ```bash
+   pip install -r requirements-torch.txt     # varios GB
+   python -m regresion.benchmark
+   ```
+
+   En Windows, el PyTorch de PyPI es solo para CPU; para CUDA instálalo con el comando de
+   <https://pytorch.org/get-started/locally/>.
+3. **Tablas y gráficas:**
+
+   ```bash
+   python -m regresion.graficas resultados/*.json     # PowerShell: (Get-ChildItem resultados\*.json)
+   ```
+
+En `resultados/graficas/` quedan:
+
+| Archivo | Contenido |
+|---|---|
+| `resumen.csv` | Tiempos, MSE y R² por implementación y tamaño |
+| `speedup.csv` | S = T_ref / T_webgpu, por época y con transferencia |
+| `punto_quiebre.csv` | Menor N desde el que WGSL gana incluyendo transferencia (vacío: no gana en el mayor N probado) |
+| `tiempo_D*.png` | ms por época según N |
+| `convergencia_*.png` | MSE de prueba por época |
+
+Opciones de PyTorch: `--n 1000,10000 --d 2,10 --epocas 300 --lr 0.03 --reps 5`.
+Con `--impl wgpu-python` se mide también la CLI, que es un extra y no sustituye al navegador.
+
+## Docker
+
+Necesita Docker con Compose. Para usar una GPU NVIDIA, además el driver y el
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 
 ```bash
-docker compose run --rm -v "$PWD/mis_datos:/datos:ro" cli --train /datos/train.csv --test /datos/test.csv
+docker compose up --build web                          # http://localhost:8000/web/
+
+docker compose build cli
+docker compose run --rm cli california                 # shaders WGSL en NVIDIA
+docker compose run --rm cli appliances --verificar
+
+docker compose build baseline                          # PyTorch, varios GB
+docker compose run --rm baseline
+
+docker compose run --rm --build graficas
 ```
 
-Formato: solo números, separados por comas, **sin encabezado ni columna de índice**;
-predictoras estandarizadas y la última columna `y` estandarizada. La normalización se
-calcula solo con el conjunto de entrenamiento.
+CSV propios: `docker compose run --rm -v "$PWD/mis_datos:/datos:ro" cli --train /datos/train.csv --test /datos/test.csv`.
 
-Para regenerar los datos, copia `scripts/colab_exportar_datos.py` en una celda de Google
-Colab y guarda los cuatro CSV descargados en `datasets/`.
+Si tu usuario de Linux no es el 1000, antepón `env UID=$(id -u) GID=$(id -g)`.
 
-## Limitaciones antes de publicar resultados
+## Método
 
-- Es una implementación experimental, no un benchmark final.
-- El tiempo mide desde el envío a la GPU hasta que termina; no incluye compilación,
-  transferencia ni evaluación.
-- Los tiempos de Python y del navegador no son directamente comparables (motores distintos).
-- Para comparar con TensorFlow: mismas matrices, inicialización, precisión, épocas y
-  learning rate.
+- Actualización: `θ := θ − (α/m) Xᵀ(Xθ − y)`, con el sesgo como parámetro aparte, pesos
+  iniciales en cero y fp32 en la GPU. Es la misma en las tres bibliotecas.
+- Tres pasadas por época: residuos (`residual.wgsl`), sumas parciales de `Xᵀr` con
+  reducción en memoria `workgroup` (`gradient.wgsl`) y actualización (`update.wgsl`).
+  El costo es O(N·D).
+- Tamaño de workgroup configurable (64, 128, 256) para comparar.
+- Una corrida de calentamiento y varias medidas. Se registran compilación, carga,
+  entrenamiento, lectura, MAE, MSE, RMSE y R².
+- Datos sintéticos deterministas, iguales en JavaScript y Python. Prueba: hasta 10 000
+  filas adicionales.
+
+### Al interpretar los tiempos
+
+- El tiempo de entrenamiento va desde el envío a la GPU hasta que termina (incluye
+  codificar los comandos). La carga y la lectura se miden aparte.
+- El navegador puede cachear shaders: `coldCompileMs` es la primera compilación.
+- TensorFlow.js compila al primer uso (sin `compileMs`; ver `warmupMs`), su carga incluye
+  una suma para forzar la transferencia y sincroniza cada 25 épocas.
+- La resolución del reloj del navegador está limitada; usa suficientes épocas.
+- Con la pestaña en segundo plano los tiempos se alteran.
+
+## Estructura
+
+```
+web/         interfaz y benchmark en el navegador
+shaders/     shaders WGSL compartidos
+regresion/   CLI, baseline PyTorch y gráficas
+datasets/    CSV de entrenamiento y prueba
+scripts/     servidor local y exportación desde Colab
+tests/       python -m unittest discover tests   (necesita GPU)
+resultados/  salidas (no se versionan)
+```

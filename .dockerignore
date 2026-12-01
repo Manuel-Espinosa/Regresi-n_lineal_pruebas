@@ -1,7 +1,9 @@
 *
-!requirements.txt
+!requirements*.txt
 !regresion
 !shaders
 !datasets
 !web
+!scripts
+!tests
 **/__pycache__

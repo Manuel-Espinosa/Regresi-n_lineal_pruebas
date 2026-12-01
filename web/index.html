@@ -4,33 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Regresión lineal vectorizada — WebGPU</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <main>
     <h1>Regresión lineal vectorizada con WebGPU</h1>
-    <p>Comparación experimental con TensorFlow. Carga los CSV normalizados exportados desde Colab.</p>
+    <p>Comparación entre WGSL propio y TensorFlow.js (WebGPU y WebGL).</p>
     <section class="panel">
-      <label>Dataset
-        <select id="dataset">
-          <option value="california">California Housing</option>
-          <option value="appliances">Appliances Energy Prediction</option>
-        </select>
+      <h2>Configuración</h2>
+      <label class="check"><input id="webgpu-wgsl" type="checkbox" checked> WebGPU con WGSL (propuesta)</label>
+      <label class="check"><input id="tfjs-webgpu" type="checkbox"> TensorFlow.js, backend WebGPU</label>
+      <label class="check"><input id="tfjs-webgl" type="checkbox"> TensorFlow.js, backend WebGL</label>
+      <label>Épocas <input id="epochs" type="number" min="1" value="300"></label>
+      <label>Learning rate <input id="lr" type="number" min="0.000001" step="any" value="0.03"></label>
+      <label>Repeticiones medidas <input id="reps" type="number" min="1" value="5"></label>
+      <label>Tamaño de workgroup (WGSL)
+        <select id="wg"><option>64</option><option>128</option><option selected>256</option></select>
       </label>
+    </section>
+    <section class="panel">
+      <h2>Datos reales (CSV)</h2>
       <label>Archivo de entrenamiento <input id="trainFile" type="file" accept=".csv"></label>
       <label>Archivo de prueba <input id="testFile" type="file" accept=".csv"></label>
-      <label>Épocas <input id="epochs" type="number" min="1" max="5000" value="300"></label>
-      <label>Learning rate <input id="lr" type="number" min="0.000001" step="any" value="0.03"></label>
-      <label>Repeticiones medidas <input id="reps" type="number" min="1" max="20" value="5"></label>
-      <button id="run" disabled>Ejecutar WebGPU</button>
+      <button id="run">Ejecutar con CSV</button>
     </section>
-    <p id="status">Carga los dos CSV para habilitar la ejecución.</p>
+    <section class="panel">
+      <h2>Barrido sintético</h2>
+      <label>Filas N (separadas por comas) <input id="ns" value="1000,10000,100000,1000000"></label>
+      <label>Características D (separadas por comas) <input id="ds" value="2,10,50,100"></label>
+      <button id="sweep">Ejecutar barrido</button>
+      <p class="note">Los casos grandes usan varios cientos de MB y tardan. Mantén la pestaña visible.</p>
+    </section>
+    <p id="status">Listo.</p>
     <section class="panel">
       <h2>Resultados</h2>
       <pre id="results">Aún no hay resultados.</pre>
       <button id="download" disabled>Descargar resultados JSON</button>
     </section>
-    <p class="note">Requiere navegador y GPU compatibles con WebGPU. Abre mediante localhost o HTTPS; no funciona de forma fiable abriendo el HTML como archivo local.</p>
+    <p class="note">Abre la página mediante localhost o HTTPS; no funciona abriendo el HTML como archivo local.</p>
   </main>
   <script type="module" src="js/main.js"></script>
 </body>

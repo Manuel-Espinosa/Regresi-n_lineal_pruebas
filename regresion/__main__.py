@@ -1,25 +1,13 @@
-"""CLI: python -m regresion --help"""
+"""Entrena con CSV usando los shaders WGSL, sin navegador. python -m regresion --help"""
 import argparse
-import json
-import math
-import sys
 from pathlib import Path
 
 import numpy as np
 
+from .cli import DATASETS, correr, guardar_json, positivo
 from .datos import leer_csv
-from .entrenador import elegir_adaptador, entrenar, entrenar_cpu, metricas, wgpu
-
-DATASETS = Path(__file__).resolve().parent.parent / "datasets"
-
-
-def positivo(tipo):
-    def convertir(texto):
-        valor = tipo(texto)
-        if not (valor > 0 and math.isfinite(valor)):
-            raise argparse.ArgumentTypeError("debe ser un número positivo")
-        return valor
-    return convertir
+from .entrenador import Entrenador, crear_dispositivo, elegir_adaptador, entrenar_cpu, metricas, wgpu
+from .protocolo import medir
 
 
 def argumentos():
@@ -31,6 +19,7 @@ def argumentos():
     p.add_argument("--epocas", type=positivo(int), default=300)
     p.add_argument("--lr", type=positivo(float), default=0.03)
     p.add_argument("--reps", type=positivo(int), default=5)
+    p.add_argument("--workgroup", type=positivo(int), default=256, help="potencia de 2")
     p.add_argument("--adaptador", help="texto del nombre o fabricante, p. ej. nvidia o amd")
     p.add_argument("--permitir-cpu", action="store_true", help="acepta renderizadores por CPU")
     p.add_argument("--listar-adaptadores", action="store_true")
@@ -42,7 +31,8 @@ def argumentos():
     return args
 
 
-def ejecutar(args) -> None:
+def ejecutar() -> None:
+    args = argumentos()
     if args.listar_adaptadores:
         for a in wgpu.gpu.enumerate_adapters_sync():
             i = a.info
@@ -59,47 +49,27 @@ def ejecutar(args) -> None:
     info = {k: adaptador.info[k] for k in
             ("vendor", "device", "description", "adapter_type", "backend_type")}
     print(f"Adaptador: {info['device']} ({info['adapter_type']}, {info['backend_type']})")
-    device = adaptador.request_device_sync()
-
-    entrenar(device, train, args.epocas, args.lr)  # calentamiento, no se mide
-    corridas = []
-    for i in range(args.reps):
-        modelo = entrenar(device, train, args.epocas, args.lr)
-        m = metricas(test, modelo)
-        corridas.append({"run": i + 1, **modelo, "weights": modelo["weights"].tolist(), **m})
-        print(f"Corrida {i + 1}: {modelo['elapsedMs']:8.2f} ms  "
-              f"MAE {m['mae']:.6f}  MSE {m['mse']:.6f}  RMSE {m['rmse']:.6f}")
+    device = crear_dispositivo(adaptador)
+    resultado = medir(lambda filas: Entrenador(device, filas, args.lr, args.workgroup),
+                      train, test, args.epocas, args.reps)
     device.destroy()
 
-    tiempos = [c["elapsedMs"] for c in corridas]
-    print(f"Tiempo: {np.mean(tiempos):.2f} ± {np.std(tiempos):.2f} ms")
+    for c in resultado["runs"]:
+        print(f"Corrida {c['run']}: {c['trainMs']:8.2f} ms  MAE {c['mae']:.6f}  "
+              f"MSE {c['mse']:.6f}  R² {c['r2']:.6f}")
+    tiempos = [c["trainMs"] for c in resultado["runs"]]
+    print(f"Entrenamiento: {np.mean(tiempos):.2f} ± {np.std(tiempos):.2f} ms")
     if args.verificar:
         ref = metricas(test, entrenar_cpu(train, args.epocas, args.lr))
-        print(f"Referencia CPU: MAE {ref['mae']:.6f}  MSE {ref['mse']:.6f}  RMSE {ref['rmse']:.6f}")
-
+        print(f"Referencia CPU:       MAE {ref['mae']:.6f}  MSE {ref['mse']:.6f}  R² {ref['r2']:.6f}")
     if args.json:
-        resultado = {
-            "dataset": args.dataset if not args.train else str(args.train),
-            "adapterInfo": info,
-            "epochs": args.epocas, "learningRate": args.lr, "repetitions": args.reps,
-            "trainRows": len(train), "testRows": len(test), "features": train.shape[1] - 1,
-            "meanTrainingMs": float(np.mean(tiempos)),
-            "stdTrainingMs": float(np.std(tiempos)),
-            **{f"mean{k.upper()}": float(np.mean([c[k] for c in corridas]))
-               for k in ("mae", "mse", "rmse")},
-            "runs": corridas,
-        }
-        args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(resultado, indent=2, allow_nan=False), "utf-8")
-        print(f"Resultados guardados en {args.json}")
-
-
-def main() -> None:
-    try:
-        ejecutar(argumentos())
-    except (OSError, ValueError, RuntimeError) as error:
-        sys.exit(f"Error: {error}")
+        guardar_json(args.json, {
+            "dataset": str(args.train) if args.train else args.dataset,
+            "adapterInfo": info, "epochs": args.epocas, "learningRate": args.lr,
+            "workgroupSize": args.workgroup, "trainRows": len(train), "testRows": len(test),
+            "features": train.shape[1] - 1, **resultado,
+        })
 
 
 if __name__ == "__main__":
-    main()
+    correr(ejecutar)

@@ -1,18 +1,37 @@
+x-trabajo: &trabajo
+  user: "${UID:-1000}:${GID:-1000}"
+  volumes:
+    - ./resultados:/app/resultados
+
 services:
   # Interfaz web: la GPU la usa el navegador, el contenedor solo sirve archivos.
   web:
-    build: .
+    build: { context: ., target: app }
     image: regresion-webgpu
-    entrypoint: ["python", "-m", "http.server", "8000", "--directory", "/app"]
+    entrypoint: ["python", "scripts/servidor.py", "--host", "0.0.0.0"]
     ports:
       - "127.0.0.1:8000:8000"
 
   # Entrenamiento sin navegador en GPU NVIDIA.
   cli:
-    build: .
+    <<: *trabajo
+    build: { context: ., target: app }
     image: regresion-webgpu
     profiles: [cli]
-    user: "${UID:-1000}:${GID:-1000}"
     gpus: all
-    volumes:
-      - ./resultados:/app/resultados
+
+  # Baseline PyTorch (CPU y CUDA).
+  baseline:
+    <<: *trabajo
+    build: { context: ., target: baseline }
+    image: regresion-webgpu-torch
+    profiles: [baseline]
+    gpus: all
+
+  # Tablas y gráficas a partir de los JSON de resultados/ (no usa GPU).
+  graficas:
+    <<: *trabajo
+    build: { context: ., target: app }
+    image: regresion-webgpu
+    profiles: [graficas]
+    entrypoint: ["sh", "-c", "python -m regresion.graficas resultados/*.json"]
